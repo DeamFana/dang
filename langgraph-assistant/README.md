@@ -76,3 +76,4 @@ StateGraph
     - 接 LangSmith 做可观测：`$env:LANGCHAIN_TRACING_V2 = "true"`
 - [ ] 12. CI/CD
     - GitHub Actions：lint（ruff）+ 单测（pytest）+ 类型检查（mypy）+ Docker 构建，按 PR 触发；密钥走 secrets.OPENAI_API_KEY
+- [ ] 13. 错误自处理
