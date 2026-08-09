@@ -11,23 +11,17 @@
 """
 from __future__ import annotations
 
-import os
 from datetime import datetime
-from pathlib import Path
-from typing import Annotated
 
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
-from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
+from langgraph.graph import START, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
-from typing_extensions import TypedDict
 
-
-class State(TypedDict):
-    messages: Annotated[list, add_messages]
+# 共享模块：ChatModel 工厂 + 统一 State
+from llm import build_llm
+from state import AgentState as State
 
 
 @tool
@@ -36,32 +30,9 @@ def get_current_time() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _load_api_key() -> str:
-    """先从项目根 .env 读，再回退到环境变量；都拿不到就抛错，避免裸跑。"""
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    if env_path.is_file():
-        for line in env_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "OPENAI_API_KEY":
-                return v.strip().strip('"').strip("'")
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
-        raise RuntimeError(
-            "未找到 OPENAI_API_KEY：请在项目根目录的 .env 中设置，"
-            "或导出环境变量 OPENAI_API_KEY。"
-        )
-    return key
-
-
 def build_graph_with_tools():
-    llm = ChatOpenAI(
-        base_url=os.getenv("OPENAI_BASE_URL", "https://api.minimaxi.com/v1"),
-        model=os.getenv("OPENAI_MODEL", "MiniMax-M3"),
-        api_key=_load_api_key(),
-    ).bind_tools([get_current_time])
+    # 用共享的 build_llm()，密钥/BaseURL/Model 全走环境变量
+    llm = build_llm().bind_tools([get_current_time])
 
     def chatbot(state: State) -> dict:
         return {"messages": [llm.invoke(state["messages"])]}

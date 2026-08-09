@@ -15,23 +15,17 @@ LangGraph 简单对话助手
 from __future__ import annotations
 
 from datetime import datetime
-import os
-from pathlib import Path
-from typing import Annotated
 
 from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
-from typing_extensions import TypedDict
 from langgraph.prebuilt import ToolNode, tools_condition
 from langchain_core.tools import tool
 
-
-class State(TypedDict):
-    """图的状态：消息列表。add_messages 让新消息自动追加而非覆盖。"""
-    messages: Annotated[list[BaseMessage], add_messages]
+# 共享模块：ChatModel 工厂、统一 State
+from llm import build_llm as _build_llm_impl
+from state import AgentState as State
 
 
 @tool
@@ -46,33 +40,13 @@ def blue7() -> str:
     return '7'
 
 
-def _load_api_key() -> str:
-    """先从项目根 .env 读，再回退到环境变量；都拿不到就抛错，避免裸跑。"""
-    env_path = Path(__file__).resolve().parent.parent / ".env"
-    if env_path.is_file():
-        for line in env_path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "OPENAI_API_KEY":
-                return v.strip().strip('"').strip("'")
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
-        raise RuntimeError(
-            "未找到 OPENAI_API_KEY：请在项目根目录的 .env 中设置，"
-            "或导出环境变量 OPENAI_API_KEY。"
-        )
-    return key
-
-
 def build_llm() -> ChatOpenAI:
-    """构造 ChatModel。切到 DeepSeek / 本地 vLLM 只需改 base_url 和 model。"""
-    return ChatOpenAI(
-        base_url=os.getenv("OPENAI_BASE_URL", "https://api.minimaxi.com/v1"),
-        model=os.getenv("OPENAI_MODEL", "MiniMax-M3"),
-        api_key=_load_api_key(),
-    )
+    """向后兼容：返回绑定工具之前的 ChatModel。
+
+    新代码直接 `from llm import build_llm`，可以传 model/temperature 等参数，
+    更灵活。这个 wrapper 只是为了让旧调用点继续工作。
+    """
+    return _build_llm_impl()
 
 
 def chatbot_node(state: State) -> dict:
